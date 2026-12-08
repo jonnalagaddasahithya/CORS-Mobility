@@ -1,0 +1,310 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CorsMobility · EV Fleet Hub</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <!-- ============ AUTH (login / register) ============ -->
+  <div id="authView" class="auth-view hidden">
+    <div class="auth-card">
+      <div class="auth-brand">
+        <div class="brand-icon">⚡</div>
+        <div>
+          <div class="brand-title">CorsMobility</div>
+          <div class="muted small">Electric vehicle fleet tracking</div>
+        </div>
+      </div>
+
+      <div class="auth-tabs">
+        <button id="tabLogin" class="auth-tab active" type="button">Login</button>
+        <button id="tabRegister" class="auth-tab" type="button">Register</button>
+      </div>
+
+      <!-- Login -->
+      <form id="loginForm" class="auth-form" autocomplete="on">
+        <label class="form-label" for="loginEmail">Email</label>
+        <input id="loginEmail" class="form-input" type="email" autocomplete="username" required />
+        <label class="form-label" for="loginPassword">Password</label>
+        <input id="loginPassword" class="form-input" type="password" autocomplete="current-password" required />
+        <div id="loginError" class="form-error hidden"></div>
+        <button class="btn btn-primary btn-block" type="submit">🔐 Login</button>
+        <p class="muted small center">Riders find a bike nearby, type its number in the mobile app and ride. Admins see the whole fleet live.</p>
+      </form>
+
+      <!-- Register -->
+      <form id="registerForm" class="auth-form hidden" autocomplete="on">
+        <label class="form-label" for="regName">Full name</label>
+        <input id="regName" class="form-input" type="text" autocomplete="name" required maxlength="80" />
+        <label class="form-label" for="regEmail">Email</label>
+        <input id="regEmail" class="form-input" type="email" autocomplete="email" required />
+        <label class="form-label" for="regPhone">Phone (optional)</label>
+        <input id="regPhone" class="form-input" type="tel" autocomplete="tel" maxlength="20" />
+        <label class="form-label" for="regPassword">Password</label>
+        <input id="regPassword" class="form-input" type="password" autocomplete="new-password" required minlength="8" />
+        <div class="muted small">At least 8 characters, with a letter and a number.</div>
+
+        <div id="registerError" class="form-error hidden"></div>
+        <button class="btn btn-primary btn-block" type="submit">📝 Create account</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- ============ APP SHELL ============ -->
+  <div id="appView" class="app hidden">
+    <!-- Same structure as the mobile app: header (brand, name + role, live pill, logout) then a tab bar -->
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-icon">⚡</div>
+        <div class="brand-text">
+          <div class="brand-title">CorsMobility Hub</div>
+          <div id="whoAmI" class="who"></div>
+        </div>
+      </div>
+      <div class="topbar-right">
+        <span id="liveBadge" class="status-pill offline"><span class="dot"></span><span id="liveBadgeText">Connecting…</span></span>
+        <button id="btnPassword" class="btn btn-ghost btn-sm" type="button" title="Change password">🔑</button>
+        <button id="btnLogout" class="btn btn-ghost btn-sm" type="button">Logout</button>
+      </div>
+    </header>
+    <nav id="navTabs" class="nav-tabs"></nav>
+
+    <main class="content">
+      <!-- ---------- ADMIN: Overview ---------- -->
+      <section id="page-overview" class="page hidden">
+        <div class="page-head">
+          <div>
+            <h1>📊 Fleet overview</h1>
+            <p class="muted">Every vehicle, user and trip across the fleet.</p>
+          </div>
+          <button id="btnRefreshOverview" class="btn" type="button">↻ Refresh</button>
+        </div>
+        <div id="statTiles" class="stat-grid"></div>
+        <h2>Vehicles by type</h2>
+        <div id="typeTiles" class="type-grid"></div>
+        <h2>Recent trips</h2>
+        <div id="overviewTrips" class="list"></div>
+      </section>
+
+      <!-- ---------- ADMIN: Live map ---------- -->
+      <section id="page-livemap" class="page page-map hidden">
+        <div class="map-layout">
+          <div class="map-controls">
+            <input id="liveSearch" class="form-input live-search" type="search" placeholder="🔎 Bike number or rider (Enter to jump)" />
+            <select id="liveFilterStatus" class="form-input">
+              <option value="">All states</option>
+              <option value="riding">🚴 Riding</option>
+              <option value="paused">⏸️ On ride · stopped</option>
+              <option value="nosignal">📴 On ride · no signal</option>
+              <option value="parked">🅿️ Parked · available</option>
+              <option value="maintenance">🔧 Maintenance</option>
+            </select>
+            <select id="liveFilterType" class="form-input"><option value="">All types</option></select>
+            <div id="liveCounts" class="count-row"></div>
+          </div>
+          <div class="map-wrap">
+            <div id="adminMap" class="map"></div>
+            <div class="map-toolbar">
+              <button id="btnFitFleet" class="btn" type="button">🎯 Fit all</button>
+            </div>
+            <div id="adminReplayBar" class="replay-bar hidden"></div>
+          </div>
+          <div class="map-list">
+            <div class="map-list-col">
+              <div class="list-label">🚲 BIKES · EXACT LAST POINT, RIDES FIRST</div>
+              <div id="liveVehicleList" class="list compact"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ---------- ADMIN: Vehicles ---------- -->
+      <section id="page-vehicles" class="page hidden">
+        <div class="page-head">
+          <div>
+            <h1>🚲 Vehicles</h1>
+            <p class="muted">Register, edit, assign and remove electric vehicles.</p>
+          </div>
+          <button id="btnAddVehicleAdmin" class="btn btn-primary" type="button">➕ Add vehicle</button>
+        </div>
+        <div class="filters">
+          <input id="vehicleSearch" class="form-input" type="search" placeholder="Search name, plate or owner…" />
+          <select id="vehicleFilterType" class="form-input"><option value="">All types</option></select>
+        </div>
+        <div id="vehicleTableBody" class="list"></div>
+      </section>
+
+      <!-- ---------- ADMIN: Users ---------- -->
+      <section id="page-users" class="page hidden">
+        <div class="page-head">
+          <div>
+            <h1>👥 Users & registrations</h1>
+            <p class="muted">Change roles, disable accounts, or add users.</p>
+          </div>
+          <button id="btnAddUser" class="btn btn-primary" type="button">➕ Add user</button>
+        </div>
+        <div id="userTableBody" class="list"></div>
+      </section>
+
+      <!-- ---------- ADMIN + USER: Trips / history ---------- -->
+      <section id="page-trips" class="page hidden">
+        <div class="page-head">
+          <div>
+            <h1>📜 Trips & history</h1>
+            <p class="muted">Every tracking session with its start point 🟢 and end point 🏁. Replay any trip on the map.</p>
+          </div>
+          <select id="tripFilterVehicle" class="form-input" style="max-width: 260px"><option value="">All vehicles</option></select>
+        </div>
+        <div id="tripList" class="list"></div>
+      </section>
+
+      <!-- ---------- ADMIN: Accuracy report ---------- -->
+      <section id="page-accuracy" class="page page-map hidden">
+        <div class="map-layout">
+          <div class="map-controls acc-controls">
+            <div class="acc-group">
+              <span class="acc-label">1 · Where you really were</span>
+              <button id="accModePoint" class="btn btn-sm" type="button">📍 True point</button>
+              <button id="accModePath" class="btn btn-sm" type="button">〰️ True path</button>
+              <button id="accUndo" class="btn btn-sm btn-ghost" type="button">↶ Undo</button>
+              <button id="accClear" class="btn btn-sm btn-ghost" type="button">🧹 Clear</button>
+            </div>
+            <div class="acc-group" id="accSideGroup">
+              <span class="acc-label">Road centre</span>
+              <select id="accSide" class="form-input">
+                <option value="">not set</option>
+                <option value="left">on my left</option>
+                <option value="right">on my right</option>
+              </select>
+              <input id="accSideDist" class="form-input acc-num" type="number" min="0.5" step="0.5" value="3" title="Distance from your path to the road centre line, metres" />
+              <span class="acc-unit">m away</span>
+            </div>
+            <div class="acc-group">
+              <span class="acc-label">Ignore first</span>
+              <input id="accTrimStart" class="form-input acc-num" type="number" min="0" step="5" value="0" />
+              <span class="acc-unit">s, last</span>
+              <input id="accTrimEnd" class="form-input acc-num" type="number" min="0" step="5" value="0" />
+              <span class="acc-unit">s</span>
+            </div>
+            <button id="accExport" class="btn btn-sm btn-primary" type="button">⬇️ Report CSV</button>
+            <div id="accHint" class="acc-hint"></div>
+          </div>
+          <div class="map-wrap">
+            <div id="accMap" class="map"></div>
+          </div>
+          <div class="map-list acc-list">
+            <div class="map-list-col">
+              <div class="list-label">2 · RIDES TO TEST (TICK ONE OR MORE)</div>
+              <div id="accTrips" class="list compact"></div>
+            </div>
+            <div class="map-list-col acc-results-col">
+              <div class="list-label">3 · RESULTS</div>
+              <div id="accResults"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ---------- USER: Nearby ---------- -->
+      <section id="page-nearby" class="page page-map hidden">
+        <div class="map-layout">
+          <div class="map-controls map-controls-text">
+            <div>
+              <div class="m-title">Start a ride</div>
+              <div class="list-sub">
+                Walk to any available bike, open the CorsMobility mobile app, type the <b>bike number</b> written on it
+                and tap <b>▶ Start ride</b>. End the ride wherever you leave the bike.
+              </div>
+            </div>
+            <button id="btnUseMyLocation" class="btn btn-sm" type="button">📡 Use my location</button>
+          </div>
+          <div class="map-wrap">
+            <div id="userMap" class="map"></div>
+            <div id="userReplayBar" class="replay-bar hidden"></div>
+          </div>
+          <div class="map-list">
+            <div class="map-list-col">
+              <div class="list-label">AVAILABLE BIKES NEAR YOU · <span id="nearbyHint">start within 50 m of the bike</span></div>
+              <div id="nearbyList" class="list compact"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+    </main>
+  </div>
+
+  <!-- ============ MODALS ============ -->
+  <div id="vehicleModal" class="modal-overlay">
+    <form id="vehicleForm" class="modal-card">
+      <h3 id="vehicleModalTitle" class="modal-title">Add vehicle</h3>
+      <label class="form-label">Vehicle type</label>
+      <div id="vehicleTypePicker" class="type-picker"></div>
+      <label class="form-label" for="vehicleName">Name</label>
+      <input id="vehicleName" class="form-input" type="text" maxlength="60" required />
+      <label class="form-label" for="vehiclePlate">Bike number (written on the bike; riders type it to start a ride)</label>
+      <input id="vehiclePlate" class="form-input" type="text" maxlength="20" required placeholder="e.g. AP03 EV 1234" />
+      <label class="checkbox-row"><input id="vehicleShared" type="checkbox" /> Shared: any registered user can find and take it</label>
+      <label class="checkbox-row" id="vehicleMaintenanceRow"><input id="vehicleMaintenance" type="checkbox" /> 🔧 Under maintenance (nobody can take it)</label>
+      <div id="vehicleOwnerGroup" class="hidden">
+        <label class="form-label" for="vehicleOwner">Owner</label>
+        <select id="vehicleOwner" class="form-input"></select>
+      </div>
+      <div id="vehicleFormError" class="form-error hidden"></div>
+      <div class="modal-actions">
+        <button id="btnCancelVehicle" class="btn btn-ghost" type="button">Cancel</button>
+        <button class="btn btn-primary" type="submit">Save</button>
+      </div>
+    </form>
+  </div>
+
+  <div id="userModal" class="modal-overlay">
+    <form id="userForm" class="modal-card">
+      <h3 class="modal-title">Add user</h3>
+      <label class="form-label" for="newUserName">Name</label>
+      <input id="newUserName" class="form-input" type="text" maxlength="80" required />
+      <label class="form-label" for="newUserEmail">Email</label>
+      <input id="newUserEmail" class="form-input" type="email" required />
+      <label class="form-label" for="newUserPhone">Phone (optional)</label>
+      <input id="newUserPhone" class="form-input" type="tel" maxlength="20" />
+      <label class="form-label" for="newUserPassword">Temporary password</label>
+      <input id="newUserPassword" class="form-input" type="password" minlength="8" required autocomplete="new-password" />
+      <label class="form-label" for="newUserRole">Role</label>
+      <select id="newUserRole" class="form-input">
+        <option value="user">User: nearby vehicles, start and end points</option>
+        <option value="admin">Admin: full access</option>
+      </select>
+      <div id="userFormError" class="form-error hidden"></div>
+      <div class="modal-actions">
+        <button id="btnCancelUser" class="btn btn-ghost" type="button">Cancel</button>
+        <button class="btn btn-primary" type="submit">Create user</button>
+      </div>
+    </form>
+  </div>
+
+  <div id="passwordModal" class="modal-overlay">
+    <form id="passwordForm" class="modal-card">
+      <h3 class="modal-title">Change password</h3>
+      <label class="form-label" for="pwCurrent">Current password</label>
+      <input id="pwCurrent" class="form-input" type="password" required autocomplete="current-password" />
+      <label class="form-label" for="pwNew">New password</label>
+      <input id="pwNew" class="form-input" type="password" minlength="8" required autocomplete="new-password" />
+      <label class="form-label" for="pwConfirm">Repeat new password</label>
+      <input id="pwConfirm" class="form-input" type="password" minlength="8" required autocomplete="new-password" />
+      <div id="passwordFormError" class="form-error hidden"></div>
+      <div class="modal-actions">
+        <button id="btnCancelPassword" class="btn btn-ghost" type="button">Cancel</button>
+        <button class="btn btn-primary" type="submit">Change password</button>
+      </div>
+    </form>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="/app.js"></script>
+</body>
+</html>
