@@ -1,9 +1,7 @@
-# CorsMobility: EV fleet tracking POC
+# CORS Mobility: EV fleet tracking POC
 
-A proof of concept for tracking a shared fleet of **e-bikes and e-cycles** with phone GNSS, built
-towards centimetre-level positioning for autonomous e-bikes using CORS (RTK) corrections.
-
-It has three parts:
+A proof of concept for tracking a shared fleet of **e-bikes and e-cycles**, built towards
+centimetre-level positioning for autonomous e-bikes using CORS (RTK) corrections.
 
 | Part | Where | What it does |
 |------|-------|--------------|
@@ -14,25 +12,52 @@ It has three parts:
 In this POC the **phone carried by a person acts as the e-bike**: the rider walks or rides with the
 phone, and its position is the bike's position.
 
-Detailed project documentation (architecture, test results, risks, next steps):
-[CorsMobility — Project Documentation](https://claude.ai/artifact/NK2Dqdr7AvVhbB9YZxhEUN).
-The database structure is in [`docs/DB_SCHEMA.md`](docs/DB_SCHEMA.md).
+More documentation:
+
+* [`docs/WORKFLOW.md`](docs/WORKFLOW.md): the detailed step-by-step workflow (setup, admin, rider,
+  tracking, accuracy checks, troubleshooting).
+* [`docs/DB_SCHEMA.md`](docs/DB_SCHEMA.md): database collections and fields.
+* [Project documentation for the lead](https://claude.ai/artifact/NK2Dqdr7AvVhbB9YZxhEUN):
+  architecture, test results, risks and roadmap.
 
 ---
 
-## How a ride works
+# 1. Current development
 
-1. An admin adds bikes, each with its **bike number** (plate, unique) and type (🏍️ e-bike or
-   🚲 e-cycle), and taps **📍 Park here** at the spot where the bike stands.
-2. The rider logs in, walks to a bike, **types its bike number** and taps **▶ Start ride**. This only
-   works within **50 m** of the bike's parked point (`PICKUP_RADIUS_METERS`, plus the GPS accuracy
-   of both fixes). Spaces, dashes and case in the number don't matter.
-3. While riding, the phone streams its position. The server stores the last point and the route
-   (every 0.5 m with phone GPS, every 5 cm with an RTK fix).
-4. **🏁 End ride** works anywhere. The bike is parked at that end point and is available again.
-5. The admin sees the rider, bike, start and end points and the whole route.
+Everything in this part is built and working today.
 
-## Admin live map (web and app)
+## 1.1 The whole workflow
+
+```
+ Laptop setup ──► Admin adds and parks bikes ──► Rider starts a ride ──► Live tracking
+                                                                              │
+ Accuracy check ◄── Admin reviews the ride ◄── Rider ends the ride anywhere ◄─┘
+```
+
+1. **Setup (laptop):** start MongoDB, the server (`npm run server`) and the Cloudflare tunnel. Install
+   the app on the phone and enter the tunnel address as the **Server address**.
+2. **Admin adds bikes:** each with a name, type (🏍️ e-bike or 🚲 e-cycle) and its **bike number**
+   (plate, unique). Standing at each bike, the admin taps **📍 Park here** to save its exact spot.
+3. **Rider starts a ride:** logs in, walks to a bike, **types its bike number** and taps
+   **▶ Start ride**. This only works within **50 m** of the bike's parked point
+   (`PICKUP_RADIUS_METERS`, plus the GPS accuracy of both fixes). Spaces, dashes and case don't
+   matter. Nobody else can take the bike now.
+4. **Live tracking:** while riding, the phone streams its position. The server stores the bike's
+   last point and the route (every 0.5 m with phone GPS, every 5 cm with an RTK fix) and pushes live
+   updates to the admin map.
+5. **Rider ends the ride anywhere:** **🏁 End ride** saves the exact end point. The bike is parked
+   there and is available to the next rider.
+6. **Admin reviews:** the rider, bike, start and end points, route, distance and times, with replay
+   and CSV/PDF export.
+7. **Accuracy check (admin web):** in **🎯 Accuracy**, draw the path the rider really took and read
+   the error, shift and wrong-side-of-road share.
+8. **Precision data (optional):** the app's **raw GNSS recorder** saves satellite measurements and
+   CORS corrections for post-processing with the tools in `tools/gnss/`.
+
+The detailed version of each step, with screens, checks and fixes for common problems, is in
+[`docs/WORKFLOW.md`](docs/WORKFLOW.md).
+
+## 1.2 Admin live map (web and app)
 
 * Shows **bikes only** (no user pins), each at its exact last point, with its bike number under the
   pin and, while in use, the rider's name.
@@ -41,7 +66,7 @@ The database structure is in [`docs/DB_SCHEMA.md`](docs/DB_SCHEMA.md).
 
   | State | Meaning |
   |-------|---------|
-  | 🟢 **Riding** | In a ride and moving |
+  | 🟢 **Riding** | In a ride and moving (above 1 km/h) |
   | 🟠 **Paused** | In a ride, not moving |
   | 🔴 **No signal** | In a ride, no position for 10 s (`OFFLINE_AFTER_MS`) |
   | 🔵 **Parked** | Available, not in a ride |
@@ -49,60 +74,51 @@ The database structure is in [`docs/DB_SCHEMA.md`](docs/DB_SCHEMA.md).
 
 * Search by **bike number or rider** (Enter jumps to the bike); filter by state and type; the count
   chips are clickable filters.
+* Admins also manage vehicles (add, edit, park, share, maintenance), users (promote, disable,
+  delete) and trips (replay, export, end any ride).
 
----
+## 1.3 Positioning today
 
-## Positioning and accuracy
+| Mode | Typical accuracy | Status |
+|------|------------------|--------|
+| Phone GNSS | 3–5 m in open sky, worse near buildings/trees | **In use** |
+| Phone + CORS corrections (**📡 CORS / RTK** panel) | Sub-metre to metre on L1-only phones | Built; waiting for the Tirupati CORS account |
+| RTK receiver on the bike + CORS | 1–2 cm | Supported by the server and app; no hardware yet |
 
-| Mode | Typical accuracy | Needs |
-|------|------------------|-------|
-| Phone GNSS (default) | 3–5 m in open sky, worse near buildings/trees | Nothing |
-| Phone + CORS corrections (**📡 CORS / RTK**) | Sub-metre to metre on L1-only phones | A CORS/NTRIP account |
-| External RTK receiver (Bluetooth) + CORS | 1–2 cm | RTK receiver (e.g. u-blox ZED-F9P / F9R, Unicore UM980) |
+Findings on the test phone (Samsung Galaxy A56):
 
-Notes from testing on the Galaxy A56:
-
-* It reports carrier phase, but only **L1/E1/B1** signals (no L5), and the phase often slips. Phone
-  GNSS alone therefore **cannot** give reliable centimetre positions, and can put you on the wrong
+* It reports carrier phase, but only on **L1/E1/B1** signals (no L5), and the phase often slips.
+  Phone GNSS alone **cannot** give reliable centimetre positions, and can put a rider on the wrong
   side of the road.
-* Centimetre positioning for an autonomous e-bike needs **RTK hardware on the bike** (dual-band
-  receiver + antenna, ideally with an IMU) and CORS corrections. The app and server already accept
-  `fixType: 'rtk_fixed' | 'rtk_float'` positions with cm accuracy.
-* The nearest free NTRIP station found was about 330 km away, which is too far. Use a local CORS
-  account (for example the Tirupati CORS network). **Enter the CORS password in the app yourself**;
-  never put it in code, chat or files.
+* The nearest free NTRIP station found is about 330 km away, too far to use. The plan is the local
+  Tirupati CORS network. **The CORS password is entered in the app only**, never in code or files.
 
-### Raw GNSS recording (for post-processing)
+## 1.4 Precision tools
 
-In the app: **📡 CORS / RTK → Raw GNSS recorder → ⏺ Start**, walk, **⏹ Stop**. The status shows how
-many signals have carrier phase and how much CORS data was saved.
+### Raw GNSS recording
 
-Files are written on the phone to
-`Android/data/com.corsmobilityapp/files/gnss_logs/`:
+In the app: **📡 CORS / RTK → Raw GNSS recorder → ⏺ Start**, walk, **⏹ Stop**. Files are written on
+the phone to `Android/data/com.corsmobilityapp/files/gnss_logs/`:
 
 * `gnss_log_<date>.txt`: GnssLogger format (`Raw,` and `Fix,` rows)
 * `gnss_log_<date>.rtcm3`: CORS corrections received during the log (if connected)
 
-Copy them to the laptop (USB, email, Drive), then:
+Copy them to the laptop, then:
 
 ```powershell
 node tools/gnss/gnsslog2rinex.js ..\gnss_logs\gnss_log_20261204_183721.txt   # → .obs (RINEX 3.03) + _phone_fixes.csv
 node tools/gnss/phasecheck.js ..\gnss_logs\gnss_log_20261204_183721.txt      # carrier-phase arcs, cycle slips, C/N0
 ```
 
-The `.obs` file plus the CORS base data can be post-processed with RTKLIB (RTKPOST) to measure
-what accuracy is reachable.
+The `.obs` file plus the CORS base data can be post-processed with RTKLIB (RTKPOST).
 
 ### 🎯 Accuracy report (admin web)
-
-Measures how far a recorded ride was from where the rider really walked.
 
 1. Open the dashboard as admin → **🎯 Accuracy**.
 2. Tick one or more rides (each gets its own colour).
 3. Mark the true path: **Path** mode (click points along the line you walked) or **Point** mode
-   (a single surveyed point you stood on).
-4. Optional: tick **Side of road** and enter the distance from your line to the road centre, to get
-   the *wrong side %*.
+   (a single surveyed point).
+4. Optional: tick **Side of road** and enter the distance from your line to the road centre.
 5. Trim the start/end seconds if needed. Read the results, or **Export CSV**.
 
 | Metric | Meaning |
@@ -114,12 +130,72 @@ Measures how far a recorded ride was from where the rider really walked.
 | Cross-track | Signed side offset (left +, right −) |
 | Wrong side % | Points on the other side of the road centre |
 
-The true path is saved in the browser (`localStorage`), so it can be reused for later rides on the
-same route.
+---
+
+# 2. Future development
+
+Planned work, in this order. Nothing in this part is built yet.
+
+| # | Feature | Depends on |
+|---|---------|------------|
+| 2.1 | Direct CORS data into the system | Tirupati CORS account |
+| 2.2 | System to mobile without USB | Stable server address |
+| 2.3 | Route and lane tracking | **RTK receiver (router) on the bike**: develop only after it is installed |
+
+## 2.1 Direct CORS data
+
+**Goal:** corrections reach every phone or bike automatically, with no manual steps (no recording,
+copying files or post-processing) and no CORS details typed on each phone.
+
+* The **server** connects once to the Tirupati CORS caster with the organisation's account, kept in
+  server settings (environment variables), never in code.
+* It chooses the nearest base station (mount point) and keeps the connection alive, reconnecting on
+  failure.
+* It **relays the RTCM corrections** to each logged-in phone or bike over the existing connection.
+  Phones use them through the app's current NTRIP pipeline; a bike's RTK receiver uses them to reach
+  a centimetre fix.
+* The admin dashboard shows the correction status: connected, base station, data age, and how many
+  devices have an RTK fix.
+* Each stored position keeps its fix type (`gnss`, `dgnss`, `rtk-float`, `rtk-fixed`), so the
+  improvement is visible in the Accuracy report.
+
+## 2.2 System to mobile without USB
+
+**Goal:** install, update and test the app with no cable.
+
+* **App updates over the air:** the server hosts the latest APK and its version. The app checks the
+  version at start-up and offers **Update**, which downloads and installs it (Android asks once to
+  allow installs from this app).
+* **Stable server address:** a named Cloudflare tunnel or a hosted server, so the address no longer
+  changes and does not need re-entering in the app.
+* **Remote diagnostics:** the app reports its version, GNSS status and connection health to the
+  server, and raw GNSS logs upload from the phone to the server instead of being copied by hand.
+* Until then: Android **Wireless debugging** (pair once over the same Wi-Fi), or copy the APK to the
+  phone and install it.
+
+## 2.3 Route and lane tracking (after the RTK router)
+
+**Goal:** check that each bike stays on its assigned route and lane, and track it along that route.
+
+**Develop this only after the RTK receiver (router) is on the bike.** A lane is 1–3 m wide; phone
+GNSS at 3–5 m would raise constant false alarms. Centimetre positions make lane checks reliable.
+
+* **Define routes:** the admin draws a route on the map and sets its lane width (corridor).
+* **Assign:** a route is attached to a bike or a ride.
+* **Live check:** for each position the server computes the distance from the route centre line
+  (cross-track) and which side the bike is on, reusing the Accuracy report's calculations.
+* **Alerts:** if a bike leaves its lane or route for longer than a set time, the admin map highlights
+  it and raises an alert.
+* **Tracking along the route:** progress along the route, distance remaining, and the route drawn on
+  the live map next to the actual track.
+* **Report per ride:** share of time in lane, the biggest deviation, and where the deviations
+  happened.
 
 ---
 
-## Run it (laptop)
+# Reference
+
+## Run the server (laptop)
 
 Requires **Node.js ≥ 22.11** and **MongoDB** running locally (or set `MONGODB_URI`).
 
@@ -143,8 +219,6 @@ Settings come from environment variables; see [`.env.example`](.env.example):
 
 ### Reach the server from the phone anywhere (tunnel)
 
-The phone can use mobile data via a Cloudflare quick tunnel:
-
 ```powershell
 & "$env:LOCALAPPDATA\cloudflared\cloudflared.exe" tunnel --no-autoupdate --protocol http2 --url http://localhost:3000
 ```
@@ -152,20 +226,17 @@ The phone can use mobile data via a Cloudflare quick tunnel:
 It prints a `https://<random-words>.trycloudflare.com` address. Put it in the app's **Server
 address** field and open it in a browser for the dashboard.
 
-* The address **changes every time the tunnel restarts** (and if the laptop's internet drops, the
-  old one stops working). Enter the new one in the app.
+* The address **changes every time the tunnel restarts**, and stops working if the laptop's
+  internet drops. Enter the new one in the app.
 * The laptop must stay on with the server and tunnel running during tests.
 * The tunnel makes the server public: keep the admin password strong.
 
 On the same Wi-Fi you can use the laptop's IP instead, e.g. `192.168.1.23:3000`.
 
----
-
 ## Build the Android app
 
-Needs Android Studio (SDK), **JDK 17**, and a phone with USB or wireless debugging.
-
-The project path contains a space, which breaks the native build, so build from a `subst` drive:
+Needs Android Studio (SDK), **JDK 17**, and a phone with USB or wireless debugging. The project path
+contains a space, which breaks the native build, so build from a `subst` drive:
 
 ```powershell
 # 1. Bundle the JavaScript (from the project folder)
@@ -182,31 +253,8 @@ Set-Location X:\android
 & "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe" install -r --user 0 X:\android\app\build\outputs\apk\release\app-release.apk
 ```
 
-For development with live reload instead: `npm start` and `npm run android`.
-
-**Updating the phone without a USB cable:** turn on *Developer options → Wireless debugging*, pair
-once with `adb pair <ip:port>` on the same Wi-Fi, then `adb connect <ip:port>` and install as above.
-Or copy the APK to the phone and install it (allow *install unknown apps*).
-
-Changes to `web/` or `server/` need no app rebuild, only a server restart (web: a browser refresh).
-
----
-
-## Field test checklist (no USB needed)
-
-1. Laptop: server and tunnel running; check `https://<tunnel>/api/health` returns `"status":"ok"`.
-2. Phone: set **Server address** to the tunnel URL; the status pill shows **Online**.
-3. Go outside under open sky and wait ~30 s for a GPS fix (accuracy should drop below ~5 m;
-   70–100 m means it's still a Wi-Fi/cell estimate).
-4. Admin: make sure the bike is **Shared**, **available** and parked near you.
-5. Rider: type the bike number, **▶ Start ride**, optionally **⏺ Start** the raw recorder.
-6. Walk 3–5 minutes along **one side** of a straight road. Note the side and the distance to the
-   road centre.
-7. **🏁 End ride**.
-8. Dashboard → Live map: the route and end point show. Dashboard → 🎯 Accuracy: draw the true path
-   and read the numbers.
-
----
+For development with live reload instead: `npm start` and `npm run android`. Changes to `web/` or
+`server/` need no app rebuild, only a server restart (web: a browser refresh).
 
 ## Project layout
 
@@ -223,7 +271,7 @@ server/                      index.js, http.js, api.js, auth.js, db.js, tracking
 web/                         index.html, app.js, styles.css (served by the server)
 shared/vehicleTypes.js       The two vehicle types (e-bike, e-cycle)
 tools/gnss/                  gnsslog2rinex.js, phasecheck.js
-docs/DB_SCHEMA.md            Database collections and fields
+docs/                        WORKFLOW.md, DB_SCHEMA.md
 ```
 
 ## API overview
@@ -263,6 +311,5 @@ npx tsc --noEmit  # type check
 ## Known limits of the POC
 
 * Phone-only positioning is metre-level; centimetre accuracy needs RTK hardware on the bike.
-* The quick tunnel has no uptime guarantee and a new address on each restart. For a longer pilot,
-  use a named Cloudflare tunnel or a hosted server.
-* Only one admin-defined fleet; no payments, bookings or bike locks.
+* The quick tunnel has no uptime guarantee and a new address on each restart.
+* One admin-defined fleet; no payments, bookings or bike locks.
