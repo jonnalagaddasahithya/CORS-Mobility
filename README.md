@@ -22,6 +22,238 @@ More documentation:
 
 ---
 
+# Architecture
+
+```mermaid
+flowchart LR
+    subgraph Phone["📱 Mobile app (Android, React Native)"]
+        GNSS["GnssModule.kt<br/>GPS + raw measurements"]
+        ENGINE["PositionEngine<br/>jitter filter, fix type"]
+        UI["Screens<br/>Ride · Map · Admin"]
+        NTRIP["NtripClient<br/>CORS corrections"]
+        REC["RawGnssRecorder<br/>GnssLogger + RTCM files"]
+    end
+
+    CORS[("📡 CORS caster<br/>Tirupati, NTRIP")]
+    TUNNEL["☁️ Cloudflare tunnel<br/>public HTTPS"]
+
+    subgraph Laptop["💻 Laptop / server"]
+        API["Node.js server<br/>REST API /api"]
+        TRACK["Tracking<br/>bike states, rides, routes"]
+        SSE["Server-Sent Events<br/>/api/stream"]
+        DB[("MongoDB<br/>cors_mobility")]
+        WEBFILES["Static web files<br/>web/"]
+    end
+
+    WEB["🖥️ Web dashboard (browser)<br/>Live map · Trips · Accuracy"]
+    TOOLS["🛠️ tools/gnss<br/>RINEX converter, phase check"]
+    RTK["🚲 RTK receiver on bike<br/>(future)"]
+
+    GNSS --> ENGINE --> UI
+    CORS -- RTCM --> NTRIP --> ENGINE
+    GNSS --> REC
+    UI <-- HTTPS --> TUNNEL <-- HTTP --> API
+    API --> TRACK --> DB
+    TRACK --> SSE --> WEB
+    SSE --> UI
+    WEBFILES --> WEB
+    REC -. log files .-> TOOLS
+    CORS -. corrections .-> RTK
+    RTK -. cm positions .-> API
+```
+
+| Layer | Component | Technology | Code |
+|-------|-----------|------------|------|
+| Phone | Native GNSS | Kotlin, Android `LocationManager` (GPS provider) and `GnssMeasurements` | `android/app/src/main/java/com/corsmobilityapp/gnss/` |
+| Phone | App logic and screens | React Native 0.87, TypeScript; map = Leaflet in a WebView | `App.tsx`, `src/` |
+| Phone | Corrections | NTRIP client over TCP (`react-native-tcp-socket`); Bluetooth RTK receiver (`react-native-ble-plx`) | `src/services/NtripClientService.ts`, `BluetoothRTKService.ts` |
+| Network | Public access | Cloudflare quick tunnel (HTTPS → `localhost:3000`) | `cloudflared` |
+| Server | API and tracking | Node.js `http` server, JWT login, scrypt password hashes | `server/` |
+| Server | Live updates | Server-Sent Events (`vehicle_update`, `user_update`) | `server/http.js`, `server/tracking.js` |
+| Data | Database | MongoDB 8 with schema validators and 2dsphere indexes | `server/db.js`, [`docs/DB_SCHEMA.md`](docs/DB_SCHEMA.md) |
+| Web | Dashboard | Plain HTML/CSS/JavaScript, Leaflet, OpenStreetMap tiles | `web/` |
+| Tools | GNSS post-processing prep | Node.js scripts | `tools/gnss/` |
+| Shared | Vehicle types | One list used by app, server and web | `shared/vehicleTypes.js` |
+
+### How one position travels
+
+```mermaid
+sequenceDiagram
+    participant P as Phone (rider)
+    participant S as Server
+    participant D as MongoDB
+    participant W as Admin dashboard
+    P->>S: POST /api/rides {plateNumber, position}
+    S->>D: check bike, 50 m rule, mark in_use, create ride
+    S-->>W: vehicle_update (Riding)
+    loop every position change
+        P->>S: POST /api/location {position, fixType, accuracy}
+        S->>D: update last point, store route sample (0.5 m / 5 cm step)
+        S-->>W: vehicle_update (pin moves)
+    end
+    P->>S: POST /api/rides/:id/end {position}
+    S->>D: save end point, park bike there, available
+    S-->>W: vehicle_update (Parked)
+```
+
+---
+
+# Execution commands
+
+All commands are for **Windows PowerShell**, run from the project folder unless noted:
+
+```powershell
+cd "C:\Users\j.sahithya\Downloads\CorsMobilityApp 1\CorsMobilityApp"
+```
+
+### Prerequisites (once)
+
+| Tool | Version used | Check |
+|------|--------------|-------|
+| Node.js | ≥ 22.11 (tested on 24) | `node --version` |
+| MongoDB | 8.x, installed as the Windows service **MongoDB** (starts automatically) | `Get-Service MongoDB` |
+| JDK | 17 (`C:\Program Files\Microsoft\jdk-17.0.21.103-hotspot`) | `& "C:\Program Files\Microsoft\jdk-17.0.21.103-hotspot\bin\java.exe" -version` |
+| Android SDK | via Android Studio, in `%LOCALAPPDATA%\Android\Sdk` | `& "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe" version` |
+| cloudflared | in `%LOCALAPPDATA%\cloudflared` | `& "$env:LOCALAPPDATA\cloudflared\cloudflared.exe" --version` |
+| Git | in `%LOCALAPPDATA%\Programs\Git` | `git --version` |
+
+### 1. Install dependencies (once, and after `package.json` changes)
+
+```powershell
+npm install
+```
+
+### 2. Start the database (only if it is stopped)
+
+```powershell
+Start-Service MongoDB
+```
+
+### 3. Start the server (terminal 1, keep open)
+
+```powershell
+npm run server
+```
+
+Check it: open `http://localhost:3000/api/health` → `{"status":"ok","database":"connected"}`.
+The web dashboard is at `http://localhost:3000`.
+
+Optional settings for this terminal session, before `npm run server` (see [`.env.example`](.env.example)):
+
+```powershell
+$env:PORT = '3000'
+$env:PICKUP_RADIUS_METERS = '50'
+```
+
+| Variable | Default | Meaning |
+|----------|---------|---------|
+| `MONGODB_URI` / `DB_NAME` | `mongodb://localhost:27017/cors_mobility` / `cors_mobility` | Database |
+| `PORT` | `3000` | HTTP port |
+| `ADMIN_EMAIL` / `ADMIN_PASSWORD` / `ADMIN_NAME` | see `.env.example` | First admin, created only if there is no admin yet. **Change the password after first login.** |
+| `JWT_SECRET` | random, kept in `server/.jwt-secret` | Login token signing |
+| `TOKEN_TTL_SECONDS` | `604800` (7 days) | Login lifetime |
+| `PICKUP_RADIUS_METERS` | `50` | How close a rider must be to start a ride |
+| `OFFLINE_AFTER_MS` | `10000` | No position for this long = no signal |
+| `CLOSE_TRIP_AFTER_MS` | `120000` | Auto-close an idle tracking trip |
+
+### 4. Start the tunnel so the phone can reach the server (terminal 2, keep open)
+
+```powershell
+& "$env:LOCALAPPDATA\cloudflared\cloudflared.exe" tunnel --no-autoupdate --protocol http2 --url http://localhost:3000
+```
+
+Copy the printed `https://<random-words>.trycloudflare.com` address into the app's **Server address**.
+Check it from any browser: `https://<random-words>.trycloudflare.com/api/health`.
+
+* The address **changes every time the tunnel restarts**, and stops working if the laptop's
+  internet drops: restart this command and enter the new address in the app.
+* On the same Wi-Fi you can use the laptop's IP instead, e.g. `192.168.1.23:3000`.
+* The tunnel makes the server public: keep the admin password strong.
+
+### 5. Build the Android app (after app code changes)
+
+The project path contains a space, which breaks the native build, so the build runs from a `subst`
+drive `X:`.
+
+```powershell
+# 5a. Bundle the JavaScript into the app
+npx react-native bundle --platform android --dev false --entry-file index.js --bundle-output android\app\src\main\assets\index.android.bundle --assets-dest "$env:TEMP\cors-bundle-assets" --reset-cache
+
+# 5b. Build the release APK
+if (-not (Test-Path X:\)) { subst X: (Get-Location).Path }
+$env:JAVA_HOME = 'C:\Program Files\Microsoft\jdk-17.0.21.103-hotspot'
+$env:ANDROID_HOME = "$env:LOCALAPPDATA\Android\Sdk"
+Set-Location X:\android
+.\gradlew.bat app:assembleRelease -PreactNativeArchitectures=arm64-v8a --console=plain
+Set-Location "C:\Users\j.sahithya\Downloads\CorsMobilityApp 1\CorsMobilityApp"
+```
+
+The APK is at `android\app\build\outputs\apk\release\app-release.apk`.
+
+### 6. Install the app on the phone
+
+With USB (USB debugging on):
+
+```powershell
+& "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe" devices
+& "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe" install -r --user 0 X:\android\app\build\outputs\apk\release\app-release.apk
+```
+
+Without USB (phone and laptop on the same Wi-Fi; phone: *Developer options → Wireless debugging*):
+
+```powershell
+$adb = "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe"
+& $adb pair <phone-ip>:<pairing-port>      # once; enter the pairing code shown on the phone
+& $adb connect <phone-ip>:<port>
+& $adb install -r --user 0 X:\android\app\build\outputs\apk\release\app-release.apk
+```
+
+Or copy `app-release.apk` to the phone (Drive, email) and open it there (allow *install unknown apps*).
+
+Development mode with live reload instead of steps 5–6:
+
+```powershell
+npm start            # terminal A: Metro bundler
+npm run android      # terminal B: build, install and launch the debug app
+```
+
+### 7. Run the tests
+
+```powershell
+npx jest             # unit tests
+npx tsc --noEmit     # TypeScript type check
+npm run lint         # ESLint
+```
+
+### 8. Work with raw GNSS logs
+
+```powershell
+# Pull logs from the phone (USB or wireless adb)
+& "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe" pull /sdcard/Android/data/com.corsmobilityapp/files/gnss_logs ..\gnss_logs
+
+# Convert to RINEX 3.03 and check the carrier phase
+node tools/gnss/gnsslog2rinex.js ..\gnss_logs\gnss_log_<date>.txt
+node tools/gnss/phasecheck.js ..\gnss_logs\gnss_log_<date>.txt
+```
+
+### 9. Save and share code changes (Git)
+
+```powershell
+git status
+git add .
+git commit -m "Describe what changed"
+git push
+```
+
+The code is on GitHub (private): `https://github.com/jonnalagaddasahithya/CORS-Mobility`.
+
+### 10. Stop everything
+
+* Server and tunnel: press **Ctrl+C** in their terminals.
+* Remove the build drive (optional): `subst X: /D`
+
+---
+
 # 1. Current development
 
 Everything in this part is built and working today.
@@ -195,66 +427,8 @@ GNSS at 3–5 m would raise constant false alarms. Centimetre positions make lan
 
 # Reference
 
-## Run the server (laptop)
-
-Requires **Node.js ≥ 22.11** and **MongoDB** running locally (or set `MONGODB_URI`).
-
-```powershell
-npm install
-npm run server      # API + web dashboard on http://localhost:3000
-```
-
-Settings come from environment variables; see [`.env.example`](.env.example):
-
-| Variable | Default | Meaning |
-|----------|---------|---------|
-| `MONGODB_URI` / `DB_NAME` | `mongodb://localhost:27017/cors_mobility` / `cors_mobility` | Database |
-| `PORT` | `3000` | HTTP port |
-| `ADMIN_EMAIL` / `ADMIN_PASSWORD` / `ADMIN_NAME` | see `.env.example` | First admin, created only if there is no admin yet. **Change the password after first login.** |
-| `JWT_SECRET` | random, kept in `server/.jwt-secret` | Login token signing |
-| `TOKEN_TTL_SECONDS` | `604800` (7 days) | Login lifetime |
-| `PICKUP_RADIUS_METERS` | `50` | How close a rider must be to start a ride |
-| `OFFLINE_AFTER_MS` | `10000` | No position for this long = no signal |
-| `CLOSE_TRIP_AFTER_MS` | `120000` | Auto-close an idle tracking trip |
-
-### Reach the server from the phone anywhere (tunnel)
-
-```powershell
-& "$env:LOCALAPPDATA\cloudflared\cloudflared.exe" tunnel --no-autoupdate --protocol http2 --url http://localhost:3000
-```
-
-It prints a `https://<random-words>.trycloudflare.com` address. Put it in the app's **Server
-address** field and open it in a browser for the dashboard.
-
-* The address **changes every time the tunnel restarts**, and stops working if the laptop's
-  internet drops. Enter the new one in the app.
-* The laptop must stay on with the server and tunnel running during tests.
-* The tunnel makes the server public: keep the admin password strong.
-
-On the same Wi-Fi you can use the laptop's IP instead, e.g. `192.168.1.23:3000`.
-
-## Build the Android app
-
-Needs Android Studio (SDK), **JDK 17**, and a phone with USB or wireless debugging. The project path
-contains a space, which breaks the native build, so build from a `subst` drive:
-
-```powershell
-# 1. Bundle the JavaScript (from the project folder)
-npx react-native bundle --platform android --dev false --entry-file index.js --bundle-output android\app\src\main\assets\index.android.bundle --assets-dest "$env:TEMP\cors-bundle-assets" --reset-cache
-
-# 2. Build the release APK from X:
-if (-not (Test-Path X:\)) { subst X: (Get-Location).Path }
-$env:JAVA_HOME = 'C:\Program Files\Microsoft\jdk-17.0.21.103-hotspot'
-$env:ANDROID_HOME = "$env:LOCALAPPDATA\Android\Sdk"
-Set-Location X:\android
-.\gradlew.bat app:assembleRelease -PreactNativeArchitectures=arm64-v8a --console=plain
-
-# 3. Install
-& "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe" install -r --user 0 X:\android\app\build\outputs\apk\release\app-release.apk
-```
-
-For development with live reload instead: `npm start` and `npm run android`. Changes to `web/` or
-`server/` need no app rebuild, only a server restart (web: a browser refresh).
+All run, build, install and test commands are in **Execution commands** near the top. Changes to
+`web/` or `server/` need no app rebuild, only a server restart (web: a browser refresh).
 
 ## Project layout
 
@@ -300,13 +474,6 @@ JSON under `/api`. Send `Authorization: Bearer <token>` except where marked publ
 | GET | `/api/stream?token=` (Server-Sent Events: `vehicle_update`, `user_update`) | logged in |
 | GET | `/api/admin/stats` | admin |
 | GET/POST | `/api/admin/users` · PUT/DELETE `/api/admin/users/:id` | admin |
-
-## Tests
-
-```powershell
-npx jest          # unit tests
-npx tsc --noEmit  # type check
-```
 
 ## Known limits of the POC
 

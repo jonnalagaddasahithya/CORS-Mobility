@@ -41,7 +41,7 @@ and change that password straight away.
 
 | Step | Action | Check |
 |------|--------|-------|
-| B1 | Install the app (APK). See README → *Build the Android app*. Without a cable: Wireless debugging, or copy the APK to the phone. | App opens on the login screen |
+| B1 | Install the app (APK). See README → *Execution commands*, steps 5–6. Without a cable: Wireless debugging, or copy the APK to the phone. | App opens on the login screen |
 | B2 | On the login screen, set **Server address** to the tunnel address from A3. | The status pill shows **Online** |
 | B3 | Allow **location** permission ("While using the app", precise). | The app shows a position |
 | B4 | Log in (admin) or register / log in (rider). | Admin sees the admin tabs; rider sees **🚲 Ride** and **📜 My rides** |
