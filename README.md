@@ -19,6 +19,8 @@ More documentation:
 * [`docs/WORKFLOW.md`](docs/WORKFLOW.md): the detailed step-by-step workflow (setup, admin, rider,
   tracking, accuracy checks, troubleshooting).
 * [`docs/DB_SCHEMA.md`](docs/DB_SCHEMA.md): database collections and fields.
+* [`presentation/`](presentation/README.md): the application demo deck (slide sources, app
+  screenshots, scripts); the finished PowerPoint is `CORS Mobility — Application Demo.pptx`.
 
 ---
 

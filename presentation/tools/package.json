@@ -1,0 +1,8 @@
+{
+  "name": "cors-mobility-presentation-tools",
+  "private": true,
+  "description": "Scripts that seed demo data, capture phone-size app screenshots and preview the demo deck",
+  "dependencies": {
+    "playwright-core": "^1.65.2"
+  }
+}

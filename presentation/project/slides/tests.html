@@ -1,0 +1,15 @@
+<section id="tests">
+<p class="eyebrow">Testing</p>
+<h2>Every feature was <span class="hl">checked before use</span></h2>
+<table>
+<tr><th style="width:36%">Test</th><th>Result</th></tr>
+<tr><td>Fleet states and search, 10 bikes and 5 rides</td><td class="dim">States, counts and bike-number search correct</td></tr>
+<tr><td>Bikes-only admin map, street view only</td><td class="dim">No user markers, other map layers removed</td></tr>
+<tr><td>Accuracy report, ride 2 m right</td><td class="dim">Measured 2.0 m right, 0% wrong side</td></tr>
+<tr><td>Accuracy report, ride 5 m left</td><td class="dim">Measured 5.0 m left, 100% wrong side</td></tr>
+<tr><td>Mobile vs web position</td><td class="dim">Fixed a 4 m east, 7.6 m north marker offset in the app</td></tr>
+<tr><td>Raw GNSS recording, 4 walks</td><td class="dim">Recorded, converted to RINEX, phase checked</td></tr>
+<tr><td>Phone over mobile data, no USB</td><td class="dim">Live points and GPS fix received through the tunnel</td></tr>
+</table>
+<aside>Web changes were tested on a separate throwaway server and database before use. The accuracy report was verified with rides at known offsets. The app was tested live over mobile data through the tunnel, with no cable.</aside>
+</section>

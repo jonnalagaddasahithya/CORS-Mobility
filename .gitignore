@@ -79,3 +79,12 @@ android/app/src/main/assets/index.android.bundle
 # Server secrets
 server/.jwt-secret
 .env
+
+# Presentation tools: local test logins and generated files
+presentation/tools/demo-shots.env
+presentation/tools/sessions.json
+presentation/tools/shots/
+presentation/tools/tmp.html
+presentation/tools/node_modules/
+presentation/preview/
+~$*

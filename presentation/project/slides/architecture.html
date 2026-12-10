@@ -1,0 +1,23 @@
+<section id="architecture">
+<p class="eyebrow">Architecture</p>
+<h2>Phone → server → <span class="hl">live dashboard</span></h2>
+<div class="arch">
+<div class="box main" style="left:0px; top:0px; width:440px; height:250px;"><h3>Mobile app</h3><p class="text">Native GNSS module<br>Ride, map and admin screens<br>CORS client, raw recorder</p></div>
+<div class="box" style="left:612px; top:60px; width:440px; height:140px;"><h3>Cloudflare tunnel</h3><p class="text">Public HTTPS address</p></div>
+<div class="box" style="left:1224px; top:0px; width:440px; height:250px;"><h3>Node.js server</h3><p class="text">REST API under /api<br>Bike states and rides<br>Live updates (SSE)</p></div>
+<div class="box" style="left:0px; top:380px; width:440px; height:150px;"><h3>CORS caster</h3><p class="text">Tirupati, correction data</p></div>
+<div class="box" style="left:612px; top:380px; width:440px; height:150px;"><h3>Web dashboard</h3><p class="text">Live map, trips, Accuracy</p></div>
+<div class="box" style="left:1224px; top:380px; width:440px; height:150px;"><h3>MongoDB</h3><p class="text">7 collections, geo indexes</p></div>
+<x-connector class="wire" x1="440" y1="130" x2="612" y2="130" head="both"></x-connector>
+<x-connector class="wire" x1="1052" y1="130" x2="1224" y2="130" head="both"></x-connector>
+<x-connector class="wire" x1="1444" y1="250" x2="1444" y2="380" head="both"></x-connector>
+<x-connector class="wire" x1="1224" y1="225" x2="832" y2="380" route="hv" head="end"></x-connector>
+<x-connector class="wire" x1="220" y1="380" x2="220" y2="250" head="end"></x-connector>
+<p class="wlabel" style="left:470px; top:80px; width:120px;">HTTPS</p>
+<p class="wlabel" style="left:1082px; top:80px; width:120px;">HTTPS</p>
+<p class="wlabel" style="left:240px; top:290px; width:200px;">corrections</p>
+<p class="wlabel" style="left:1464px; top:290px; width:200px;">store, read</p>
+<p class="wlabel" style="left:850px; top:280px; width:200px;">live updates</p>
+</div>
+<aside>The phone talks HTTPS to a Cloudflare tunnel, which forwards to the Node.js server on the laptop. The server stores in MongoDB and pushes live updates to the dashboard with Server-Sent Events. CORS correction data goes straight to the phone. Later, an RTK receiver on the bike would use the same corrections and send centimetre positions to the same API.</aside>
+</section>

@@ -1,0 +1,43 @@
+<section id="roadmap">
+<p class="eyebrow">What’s next</p>
+<h2>Three phases, <span class="hl">one hardware gate</span></h2>
+<div class="road">
+<div class="phase rise" style="--i:1">
+<p class="tag">Phase 1</p>
+<h3>Direct CORS data</h3>
+<ul>
+<li>Server joins Tirupati CORS</li>
+<li>Relays corrections to every device</li>
+<li>Correction status on the dashboard</li>
+</ul>
+<p class="needs">Needs: CORS account</p>
+</div>
+<div class="arrow"><x-shape kind="arrow-right" style="width:56px; height:28px; background:#FF5B2E;"></x-shape></div>
+<div class="phase rise" style="--i:2">
+<p class="tag">Phase 2</p>
+<h3>Updates without USB</h3>
+<ul>
+<li>In-app update from the server</li>
+<li>Stable server address</li>
+<li>Logs sent from the phone</li>
+</ul>
+<p class="needs">Needs: hosted server</p>
+</div>
+<div class="gate">
+<x-shape kind="diamond" style="width:64px; height:64px; background:#FBBF24; border:3px solid #B45309;"></x-shape>
+<p class="gtext">Gate: RTK receiver on the bike</p>
+</div>
+<div class="phase gated rise" style="--i:3">
+<p class="tag">Phase 3</p>
+<h3>Route and lane tracking</h3>
+<ul>
+<li>Admin draws route and lane width</li>
+<li>Live lane check and alerts</li>
+<li>In-lane report per ride</li>
+</ul>
+<p class="needs">Needs: RTK receiver</p>
+</div>
+</div>
+<p class="note">Route and lane tracking waits for the RTK receiver: lanes are 1–3 m wide and phone GNSS is off by 3–5 m.</p>
+<aside>Phase 1: the server connects once to the Tirupati CORS service and passes corrections to every phone or bike automatically. Phase 2: no USB at all, with in-app updates and a fixed server address. Phase 3, only after the RTK receiver is on the bike: routes with a lane width, live lane checks, alerts and per-ride reports.</aside>
+</section>
