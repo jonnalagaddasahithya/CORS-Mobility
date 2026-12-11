@@ -22,6 +22,17 @@ More documentation:
 * [`presentation/`](presentation/README.md): the application demo deck (slide sources, app
   screenshots, scripts); the finished PowerPoint is `CORS Mobility — Application Demo.pptx`.
 
+## Download the app (APK)
+
+The ready-to-install Android app is in the repository:
+
+**[`apk/CORS-Mobility-1.0-release.apk`](apk/CORS-Mobility-1.0-release.apk)**
+
+It installs as **CORS Mobility** with the orange location-pin icon. Copy it to an Android phone,
+open it and allow *install unknown apps*, or install it from the laptop with
+`adb install -r apk\CORS-Mobility-1.0-release.apk`. The app then asks for the server address (see
+steps 3 and 4 below).
+
 ---
 
 # Execution commands
@@ -114,7 +125,12 @@ Set-Location X:\android
 Set-Location "C:\Users\j.sahithya\Downloads\CorsMobilityApp 1\CorsMobilityApp"
 ```
 
-The APK is at `android\app\build\outputs\apk\release\app-release.apk`.
+The APK is at `android\app\build\outputs\apk\release\CORS-Mobility-1.0-release.apk`. To update the
+ready-to-install copy, copy it to `apk\`:
+
+```powershell
+Copy-Item android\app\build\outputs\apk\release\CORS-Mobility-1.0-release.apk apk\
+```
 
 ### 6. Install the app on the phone
 
@@ -122,7 +138,7 @@ With USB (USB debugging on):
 
 ```powershell
 & "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe" devices
-& "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe" install -r --user 0 X:\android\app\build\outputs\apk\release\app-release.apk
+& "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe" install -r --user 0 X:\apk\CORS-Mobility-1.0-release.apk
 ```
 
 Without USB (phone and laptop on the same Wi-Fi; phone: *Developer options → Wireless debugging*):
@@ -131,10 +147,10 @@ Without USB (phone and laptop on the same Wi-Fi; phone: *Developer options → W
 $adb = "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe"
 & $adb pair <phone-ip>:<pairing-port>      # once; enter the pairing code shown on the phone
 & $adb connect <phone-ip>:<port>
-& $adb install -r --user 0 X:\android\app\build\outputs\apk\release\app-release.apk
+& $adb install -r --user 0 X:\apk\CORS-Mobility-1.0-release.apk
 ```
 
-Or copy `app-release.apk` to the phone (Drive, email) and open it there (allow *install unknown apps*).
+Or copy `apk\CORS-Mobility-1.0-release.apk` to the phone (Drive, email) and open it there (allow *install unknown apps*).
 
 Development mode with live reload instead of steps 5–6:
 
