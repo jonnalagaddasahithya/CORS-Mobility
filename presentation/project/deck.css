@@ -148,3 +148,9 @@ section.dark .phone { border: 12px solid #2A3754; box-shadow: 0px 40px 80px rgba
 .cover-phones { position: absolute; left: 1090px; top: 120px; width: 720px; height: 860px; }
 .cover-phones .back { position: absolute; left: 0px; top: 70px; }
 .cover-phones .front { position: absolute; left: 320px; top: 0px; }
+
+/* closing: team */
+.team-label { font-size: 24px; font-weight: 700; letter-spacing: 4px; text-transform: uppercase; color: #FF8F66; margin-top: 52px; margin-bottom: 20px; }
+.team { display: grid; grid-template-columns: 1fr 1fr; gap: 18px 48px; width: 900px; }
+.member { font-size: 32px; font-weight: 600; color: #FFFFFF; }
+#closing .chips { margin-top: 40px; }
